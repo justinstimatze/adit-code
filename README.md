@@ -1,7 +1,7 @@
 # adit-code
 
 Structural analysis for AI-edited codebases. Finds the files that cost your
-agent the most tool calls and tells you exactly what to fix.
+agent the most tool calls and names a refactoring for each.
 
 [![CI](https://github.com/justinstimatze/adit-code/actions/workflows/ci.yml/badge.svg)](https://github.com/justinstimatze/adit-code/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/justinstimatze/adit-code?v=1)](https://goreportcard.com/report/github.com/justinstimatze/adit-code)
@@ -54,26 +54,36 @@ Every finding maps to a refactoring the agent (or you) can execute:
 | **Import Cycles** | Break the A→B→A cycle — agent loops reading both files |
 | **Blast Radius** | 30 files import this — agent must verify callers after edits |
 
-## Validated Against Real Agent Behavior
+## What the Metrics Predict
 
-Correlated against [SWE-bench agent trajectories](https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories)
-— 1,840 files across 49 repos. File size is the strongest
-predictor of agent tool call cost (median Spearman +0.474, positive on all 49
-repos). The structural metrics tell you what specifically to fix:
+We correlated each metric with how often agents read or edited each file in
+the [SWE-rebench OpenHands trajectories](https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories)
+(67,074 trajectories), over 2,844 files in the 50 repos with the most agent
+activity. File size predicts agent tool calls: median per-repo Spearman
++0.501, positive in 49 of 50 repos. Every other metric also grows with file
+size, and with file size held fixed none of them predicts tool calls. Their
+median per-repo partial correlations sit between -0.02 and +0.05, positive in
+about half the repos.
 
-| Metric | Median per-repo | Positive repos |
-|--------|----------------|----------------|
-| **Lines** | **+0.474** | **49/49** |
-| **Max Nesting** | +0.344 | 48/49 |
-| **Max Params** | +0.311 | 46/49 |
-| **Grep Noise** | +0.241 | 38/49 |
-| **Blast Radius** | +0.165 | 40/49 |
-| **Unnecessary Reads** | +0.135 | 39/49 |
+| Metric | Median per-repo | Positive repos | Size held fixed | Positive repos |
+|--------|----------------|----------------|-----------------|----------------|
+| **Lines** | **+0.501** | **49/50** | — | — |
+| Max Nesting | +0.336 | 49/50 | +0.045 | 33/50 |
+| Max Params | +0.291 | 45/50 | +0.040 | 31/50 |
+| Grep Noise | +0.167 | 40/50 | -0.017 | 22/50 |
+| Blast Radius | +0.117 | 34/50 | +0.017 | 26/50 |
+| Unnecessary Reads | +0.050 | 36/50 | -0.020 | 21/50 |
 
-File size dominates. The structural metrics don't predict *better* — they
-tell the agent *what to fix*. `wc -l` says "this file is 3,200 lines."
-adit says "split it, refactor the 15-parameter function into a config
-object, and extract those 8 levels of nesting into helpers."
+So the size grade is the measured signal. The other metrics point at a
+specific change to make inside a file. This data does not show that making it
+lowers agent cost; it only records which files agents touched, without
+comparing a file before and after a refactor. A controlled study that did
+compare (Trivedi & Schmitt, [arXiv 2605.20049](https://arxiv.org/abs/2605.20049),
+660 Claude Code trials) found that cleaner versions of the same repositories
+used 7 to 8% fewer tokens at an unchanged pass rate.
+
+Reproduce with `cmd/swe-bench-validate/main.py` and
+`cmd/swe-bench-validate/test_all_metrics.py` (commands in `CLAUDE.md`).
 
 ## Install
 
@@ -104,9 +114,10 @@ need for separate linters per language. Uses tree-sitter for parsing. No
 runtime dependencies.
 
 Designed for codebases where AI agents do most or all of the editing.
-Some metrics overlap with traditional linters — adit's value is the
-co-location and grep noise metrics that no linter checks, cross-language
-consistency, and the `--diff` CI gate that prevents structural regressions.
+Some metrics overlap with traditional linters. What adit adds is one tool
+across four languages, the co-location and grep noise checks that linters
+lack, and the `--diff` CI gate that fails a change which makes a file's
+structure worse.
 
 ## Quick Start
 
@@ -177,8 +188,9 @@ walking up from the target path.
 }
 ```
 
-9 tools including `adit_briefing` — call before editing any file to get
-cross-file warnings upfront:
+9 tools, including `adit_briefing`, which returns a file's cross-file
+warnings. It costs a tool call, so it pays off on large or widely imported
+files rather than on every edit:
 
 ```
 handler.py: 890 lines (Grade B), nesting 5, 47 AST types

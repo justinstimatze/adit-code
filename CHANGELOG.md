@@ -4,6 +4,25 @@ All notable changes to adit-code will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+- README: the validation section reports each metric with file size held
+  fixed. Rerun on 2,844 files across 50 repos: file size predicts agent tool
+  calls (median per-repo Spearman +0.501); the structural metrics fall to
+  between -0.02 and +0.05 once size is held fixed. The README no longer calls
+  them predictors.
+- `adit_briefing` no longer asks to be called before every edit.
+- `cmd/swe-bench-validate`: `--parquet=PATH` reads a downloaded copy with only
+  the columns it needs; work files go to `$ADIT_VALIDATE_DIR` instead of
+  `/tmp`; nesting and parameter counts come from adit's own output.
+
+### Fixed
+- `--version` reported `0.1.0` on the v0.2.0 build. The version now comes from
+  the release tag, or from the module version for `go install`.
+- `--diff` given a file path failed with "not a git repository".
+- `--diff` run from a subdirectory reported modified files as deleted.
+
 ## [0.2.0] - 2026-09-06
 
 ### Added

@@ -7,7 +7,9 @@ extracts per-file tool call counts, then runs adit on the same repos
 to correlate structural metrics with actual agent behavior.
 
 Usage:
-    python3 cmd/swe-bench-validate/main.py [--limit N] [--resolved-only]
+    python3 cmd/swe-bench-validate/main.py [--limit=N] [--resolved-only] [--parquet=PATH]
+
+With --parquet, reads a local copy of trajectories.parquet instead of streaming.
 """
 
 import json
@@ -15,17 +17,37 @@ import os
 import sys
 from collections import defaultdict
 
-# Add venv to path
-VENV = "/tmp/swe-bench-venv"
-if os.path.exists(VENV):
-    sys.path.insert(0, os.path.join(VENV, "lib", "python3.13", "site-packages"))
-    # Try other Python versions
-    for v in ["python3.12", "python3.11", "python3.10"]:
-        p = os.path.join(VENV, "lib", v, "site-packages")
-        if os.path.exists(p):
-            sys.path.insert(0, p)
+import tempfile
 
-from datasets import load_dataset
+
+# Only these columns are needed. Reading the message text as well loads about
+# 1 GB per row group, more than a small machine has free.
+PARQUET_COLUMNS = [
+    "repo",
+    "resolved",
+    "trajectory.list.element.role",
+    "trajectory.list.element.tool_calls.list.element.function.name",
+    "trajectory.list.element.tool_calls.list.element.function.arguments",
+]
+
+
+def iter_rows(parquet_path):
+    """Yield trajectory rows, from a local parquet file or the Hub."""
+    if parquet_path:
+        import pyarrow.parquet as pq
+
+        for batch in pq.ParquetFile(parquet_path).iter_batches(
+            batch_size=64, columns=PARQUET_COLUMNS
+        ):
+            yield from batch.to_pylist()
+        return
+    from datasets import load_dataset
+
+    yield from load_dataset(
+        "nebius/SWE-rebench-openhands-trajectories",
+        split="train",
+        streaming=True,
+    )
 
 
 def extract_file_tool_calls(trajectory):
@@ -86,23 +108,22 @@ def extract_file_tool_calls(trajectory):
 def main():
     limit = 500  # Process N trajectories
     resolved_only = False
+    parquet_path = None
 
     for arg in sys.argv[1:]:
         if arg.startswith("--limit="):
             limit = int(arg.split("=")[1])
         elif arg == "--resolved-only":
             resolved_only = True
+        elif arg.startswith("--parquet="):
+            parquet_path = arg.split("=", 1)[1]
 
     print(
         f"Loading SWE-rebench-openhands-trajectories (limit={limit})...",
         file=sys.stderr,
     )
 
-    ds = load_dataset(
-        "nebius/SWE-rebench-openhands-trajectories",
-        split="train",
-        streaming=True,
-    )
+    ds = iter_rows(parquet_path)
 
     # Aggregate per-file tool calls across all trajectories for each repo
     # Key: (repo, relative_file_path) -> {reads, edits, greps}
@@ -173,7 +194,8 @@ def main():
         },
     }
 
-    output_path = "/tmp/swe-bench-file-calls.json"
+    work = os.environ.get("ADIT_VALIDATE_DIR") or tempfile.gettempdir()
+    output_path = os.path.join(work, "swe-bench-file-calls.json")
     with open(output_path, "w") as f:
         json.dump(output, f, indent=2)
     print(f"\nWrote {output_path}", file=sys.stderr)

@@ -17,55 +17,7 @@ import sys
 import tempfile
 from collections import Counter
 
-VENV = "/tmp/swe-bench-venv"
-for v in ["python3.13", "python3.12", "python3.11"]:
-    p = os.path.join(VENV, "lib", v, "site-packages")
-    if os.path.exists(p):
-        sys.path.insert(0, p)
-
-import tree_sitter
-import tree_sitter_python
-
-
-def compute_max_nesting(filepath):
-    """Compute max nesting depth using tree-sitter."""
-    try:
-        parser = tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language()))
-        with open(filepath, "rb") as f:
-            src = f.read()
-        tree = parser.parse(src)
-
-        max_depth = 0
-
-        def walk(node, depth):
-            nonlocal max_depth
-            # Count nesting-inducing nodes
-            if node.type in (
-                "if_statement",
-                "for_statement",
-                "while_statement",
-                "try_statement",
-                "with_statement",
-                "function_definition",
-                "class_definition",
-                "elif_clause",
-                "else_clause",
-                "except_clause",
-                "finally_clause",
-                "match_statement",
-                "case_clause",
-            ):
-                depth += 1
-                if depth > max_depth:
-                    max_depth = depth
-            for child in node.children:
-                walk(child, depth)
-
-        walk(tree.root_node, 0)
-        return max_depth
-    except Exception:
-        return 0
-
+WORK = os.environ.get("ADIT_VALIDATE_DIR") or tempfile.gettempdir()
 
 def pearson(x, y):
     n = len(x)
@@ -108,7 +60,7 @@ def main():
             max_repos = int(arg.split("=")[1])
 
     adit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "adit")
-    with open("/tmp/swe-bench-file-calls.json") as f:
+    with open(os.path.join(WORK, "swe-bench-file-calls.json")) as f:
         data = json.load(f)
 
     repos = sorted(
@@ -118,7 +70,7 @@ def main():
     )[:max_repos]
 
     all_rows = []
-    tmpdir = tempfile.mkdtemp()
+    tmpdir = tempfile.mkdtemp(dir=WORK)
 
     for repo_name, file_calls in repos:
         dest = os.path.join(tmpdir, repo_name.replace("/", "_"))
@@ -192,9 +144,9 @@ def main():
                 continue
 
             # Compute new metrics
-            nesting = 0
-            if adit_path.endswith(".py") and os.path.exists(adit_path):
-                nesting = compute_max_nesting(adit_path)
+            # adit reports nesting for every language. The old per-file
+            # tree-sitter pass ran after the clone was deleted, so it saw no files.
+            nesting = af.get("max_nesting_depth", 0)
 
             fn_count = af.get("functions", {}).get("count", 0)
             fn_avg = af.get("functions", {}).get("avg_length", 0)
@@ -212,6 +164,7 @@ def main():
                     "fn_avg": fn_avg,
                     "def_density": def_density,
                     "nesting": nesting,
+                    "params": af.get("max_params", 0),
                     "ctx": af["context_reads"]["total"],
                     "unn": af["context_reads"]["unnecessary"],
                     "noise": af["ambiguity"]["grep_noise"],
@@ -241,6 +194,7 @@ def main():
         ("Fn Avg Length", [r["fn_avg"] for r in all_rows]),
         ("Def Density (/100 lines)", [r["def_density"] for r in all_rows]),
         ("Max Nesting Depth", [r["nesting"] for r in all_rows]),
+        ("Max Params", [r["params"] for r in all_rows]),
         ("Context Reads", [r["ctx"] for r in all_rows]),
         ("Unnecessary Reads", [r["unn"] for r in all_rows]),
         ("Grep Noise", [r["noise"] for r in all_rows]),
@@ -271,11 +225,12 @@ def main():
     big_repos = [(repo, count) for repo, count in repo_counts.items() if count >= 10]
     print(f"Repos with 10+ files: {len(big_repos)}\n")
 
-    print("| Metric | Median | Mean | Positive repos |")
-    print("|--------|--------|------|----------------|")
+    print("| Metric | Median | Mean | Positive repos | Median partial (ctrl lines) | Positive partial |")
+    print("|--------|--------|------|----------------|-----------------------------|------------------|")
     for name, key in [
         ("Lines", "lines"),
         ("Max Nesting", "nesting"),
+        ("Max Params", "params"),
         ("Grep Noise", "noise"),
         ("Blast Radius", "blast"),
         ("Fn Count", "fn_count"),
@@ -286,16 +241,24 @@ def main():
         ("Fn Avg Length", "fn_avg"),
     ]:
         corrs = []
+        partials = []
         for repo, count in big_repos:
             rrows = [r for r in all_rows if r["repo"] == repo]
             rc = [r["calls"] for r in rrows]
             rv = [r[key] for r in rrows]
             corrs.append(spearman(rc, rv))
+            if key != "lines":
+                partials.append(partial_spearman(rc, rv, [r["lines"] for r in rrows]))
         corrs.sort()
+        partials.sort()
+        pmed = f"{partials[len(partials) // 2]:+.3f}" if partials else "—"
+        ppos = f"{sum(1 for c in partials if c > 0)}/{len(partials)}" if partials else "—"
         median = corrs[len(corrs) // 2] if corrs else 0
         mean = sum(corrs) / len(corrs) if corrs else 0
         pos = sum(1 for c in corrs if c > 0)
-        print(f"| {name:<25s} | {median:+.3f} | {mean:+.3f} | {pos}/{len(corrs)} |")
+        print(
+            f"| {name:<25s} | {median:+.3f} | {mean:+.3f} | {pos}/{len(corrs)} | {pmed} | {ppos} |"
+        )
 
 
 if __name__ == "__main__":

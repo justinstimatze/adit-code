@@ -64,21 +64,15 @@ dist/npm/           npm package metadata (not yet published).
 
 ## Metric Design Notes
 
-Validated against SWE-bench agent trajectories (1,840 files across 49 repos,
-nebius/SWE-rebench-openhands-trajectories). Median per-repo Spearman rank
-correlations with agent tool call counts:
+Checked against nebius/SWE-rebench-openhands-trajectories (2,844 files, 50
+repos). File size predicts agent tool calls (median per-repo Spearman +0.501,
+49/50 positive). Every other metric correlates with tool calls only through
+file size: with lines held fixed, their median per-repo partial correlations
+are between -0.02 and +0.05. Do not describe them as predictors of agent cost.
+They name a refactoring; whether it lowers cost is unmeasured here. The README
+table is the current record; rerun before changing it.
 
-- **Lines** (median +0.474, 49/49 positive). The baseline predictor.
-- **Max Nesting** (+0.344, 48/49). Depth of control flow nesting.
-- **Max Params** (+0.311, 46/49). Largest function parameter count.
-- **Grep Noise** (+0.241, 38/49). Ambiguous names causing search noise.
-- **Blast Radius** (+0.165, 40/49). Files imported by many others.
-- **Unnecessary Reads** (+0.135, 39/49). Single-consumer imports.
-
-File size dominates. The structural metrics tell you *what specifically to fix*
-rather than predicting *better* than size alone.
-
-To reproduce: `python3 cmd/swe-bench-validate/main.py && python3 cmd/swe-bench-validate/correlate.py`
+To reproduce (needs `pip install pyarrow`, or `datasets` without `--parquet`): `ADIT_VALIDATE_DIR=<dir> python3 cmd/swe-bench-validate/main.py --limit=100000 --parquet=<downloaded trajectories.parquet> && ADIT_VALIDATE_DIR=<dir> python3 cmd/swe-bench-validate/test_all_metrics.py --repos=50`
 
 ## Running adit on Itself
 
@@ -101,10 +95,9 @@ expected and not actionable — interface implementations inherently share names
    after controlling for file size. Mostly a proxy for lines. Kept in JSON
    for catalog-vs-monolith distinction but not a strong predictor.
 
-3. **SWE-bench validation** — COMPLETED. 1,840 files across 49 repos from
-   nebius/SWE-rebench-openhands-trajectories. File size is the dominant
-   predictor (median Spearman +0.474). Structural metrics add diagnostic
-   value — they tell you what to fix, not that they predict better than size.
+3. **SWE-bench validation** — COMPLETED. File size is the only metric that
+   predicts agent tool calls once the others are checked with size held
+   fixed. See Metric Design Notes.
 
 ## Known Blind Spots
 
@@ -136,35 +129,3 @@ expected and not actionable — interface implementations inherently share names
 
 - PyPI binary wrapper (`pip install adit-code`) — metadata ready in `dist/pypi/`
 - npm binary wrapper (`npm install adit-code`) — metadata ready in `dist/npm/`
-
-<!-- defn:begin -->
-## Code Navigation and Editing
-
-**The database is authoritative. Files are an I/O projection.** This project
-is indexed in defn. For **Go code**, use the `code` MCP tool — **not**
-Read, Edit, Write, or Grep. Reserve those built-in tools for non-Go files
-(YAML, JSON, Markdown, shell, `go.mod`).
-
-```
-code(op: "read", name: "handleEdit")           -- full source by name
-code(op: "read", name: "server.go:272")        -- or by file:line
-code(op: "impact", name: "Render")             -- blast radius + test coverage
-code(op: "edit", name: "Foo", new_body: "...") -- edit, auto-emit + build
-code(op: "search", pattern: "%Auth%")          -- name pattern (% wildcard)
-code(op: "search", pattern: "authentication")  -- body text search
-code(op: "test", name: "Render")               -- run affected tests only
-```
-
-All ops: read, search, impact, explain, untested, edit, create, delete, rename, move, test, apply, diff, history, find, sync, query, overview, patch.
-
-### Why defn for Go, not Read/Edit/Grep
-
-- `code(op:"read")` returns a whole definition by name — no line-number guessing, no reading a file to find one function.
-- `code(op:"edit")` updates one definition, emits the file, and rebuilds the reference graph in one call. A raw file Edit leaves defn's graph stale until a `sync`.
-- `code(op:"rename")` / `move` update every reference and import site across the repo in one call — many fragile Edits otherwise.
-- `code(op:"impact")` gives callers + transitive blast radius + test coverage before you touch anything.
-
-If you do edit a `.go` file with a built-in tool, call `code(op:"sync", file:"path")` afterward so the graph stays correct.
-
-**Rule of thumb:** run `impact` before modifying an existing definition; skip it for brand-new ones.
-<!-- defn:end -->

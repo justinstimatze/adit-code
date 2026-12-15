@@ -121,7 +121,7 @@ func Run(ctx context.Context) error {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "adit_briefing",
-		Description: "Pre-edit briefing: returns structural warnings about a file BEFORE you edit it. Call this before editing any file to learn about cross-file risks (ambiguous names, blast radius, single-consumer imports) that you'd otherwise discover one grep at a time.",
+		Description: "Pre-edit briefing: returns structural warnings about a file BEFORE you edit it. Worth calling before editing a large or widely imported file, to learn about cross-file risks (ambiguous names, blast radius, single-consumer imports) that you'd otherwise discover one grep at a time.",
 	}, handleBriefing)
 
 	return server.Run(ctx, &mcp.StdioTransport{})
