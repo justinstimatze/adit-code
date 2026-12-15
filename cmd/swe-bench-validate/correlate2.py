@@ -54,7 +54,7 @@ def main():
             max_repos = int(arg.split("=")[1])
 
     adit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "adit")
-    with open("/tmp/swe-bench-file-calls.json") as f:
+    with open(os.path.join(os.environ.get("ADIT_VALIDATE_DIR") or tempfile.gettempdir(), "swe-bench-file-calls.json")) as f:
         data = json.load(f)
 
     repos = sorted(

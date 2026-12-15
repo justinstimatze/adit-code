@@ -15,7 +15,7 @@ builds:
     flags:
       - -trimpath
     ldflags:
-      - -s -w
+      - -s -w -X github.com/justinstimatze/adit-code/internal/version.Version={{ .Version }}
 
 archives:
   - id: default

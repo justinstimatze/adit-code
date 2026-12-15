@@ -132,8 +132,8 @@ None measure co-location, grep noise, or AI-context-aware file size budgets.
 
 ## Validation
 
-Metrics validated against SWE-bench agent trajectories (1,840 files across 49
+Metrics checked against SWE-bench agent trajectories (2,844 files across 50
 repos, [nebius/SWE-rebench-openhands-trajectories](https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories)).
-File size is the dominant predictor; structural metrics provide diagnostic
-value. See [README.md](README.md#validated-against-real-agent-behavior) for
-correlation data.
+File size predicts agent tool calls; with size held fixed, the structural
+metrics do not. See [README.md](README.md#what-the-metrics-predict) for the
+numbers.

@@ -213,10 +213,16 @@ func (p *Pipeline) ScoreRepoDiff(paths []string, ref string) (*DiffResult, error
 		return nil, err
 	}
 
-	// Build lookup by path
+	// Build lookup by absolute path. f.Path is relative to the working
+	// directory, while changed files are resolved against the repo root, so
+	// the two only agree once both are absolute.
 	headScores := make(map[string]FileScore)
 	for _, f := range headResult.Files {
-		headScores[f.Path] = f
+		key := f.Path
+		if abs, absErr := filepath.Abs(f.Path); absErr == nil {
+			key = abs
+		}
+		headScores[key] = f
 	}
 
 	// 2. Find repo root and changed files
