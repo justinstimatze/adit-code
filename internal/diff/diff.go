@@ -1,7 +1,9 @@
 package diff
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,10 +15,18 @@ func RepoRoot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// git -C needs a directory; a file path would fail with "Not a directory".
+	if info, statErr := os.Stat(absPath); statErr == nil && !info.IsDir() {
+		absPath = filepath.Dir(absPath)
+	}
 	cmd := exec.Command("git", "-C", absPath, "rev-parse", "--show-toplevel") //nolint:gosec // git path is from user input, expected
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("not a git repository: %w", err)
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			return "", fmt.Errorf("git rev-parse in %s: %s", absPath, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		return "", fmt.Errorf("running git in %s: %w", absPath, err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
