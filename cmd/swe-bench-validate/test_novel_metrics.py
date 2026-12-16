@@ -18,13 +18,6 @@ import sys
 import tempfile
 from collections import Counter
 
-VENV = "/tmp/swe-bench-venv"
-for v in ["python3.13", "python3.12", "python3.11"]:
-    p = os.path.join(VENV, "lib", v, "site-packages")
-    if os.path.exists(p):
-        sys.path.insert(0, p)
-
-
 def compute_file_metrics(filepath):
     """Compute novel metrics from source file."""
     try:
@@ -122,7 +115,7 @@ def main():
             max_repos = int(arg.split("=")[1])
 
     adit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "adit")
-    with open("/tmp/swe-bench-file-calls.json") as f:
+    with open(os.path.join(os.environ.get("ADIT_VALIDATE_DIR") or tempfile.gettempdir(), "swe-bench-file-calls.json")) as f:
         data = json.load(f)
 
     repos = sorted(

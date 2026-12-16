@@ -2,7 +2,7 @@
 """
 Step 2: Clone repos, run adit, correlate with SWE-bench tool call data.
 
-Reads /tmp/swe-bench-file-calls.json (from main.py), clones top repos,
+Reads swe-bench-file-calls.json from $ADIT_VALIDATE_DIR (from main.py), clones top repos,
 runs adit, and computes Pearson + Spearman correlations.
 
 Usage:
@@ -94,7 +94,7 @@ def main():
         sys.exit(1)
 
     # Load tool call data
-    tc_path = "/tmp/swe-bench-file-calls.json"
+    tc_path = os.path.join(os.environ.get("ADIT_VALIDATE_DIR") or tempfile.gettempdir(), "swe-bench-file-calls.json")
     if not os.path.exists(tc_path):
         print(f"Error: {tc_path} not found. Run main.py first.", file=sys.stderr)
         sys.exit(1)
