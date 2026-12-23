@@ -69,7 +69,10 @@ repos). File size predicts agent tool calls (median per-repo Spearman +0.501,
 49/50 positive). Every other metric correlates with tool calls only through
 file size: with lines held fixed, their median per-repo partial correlations
 are between -0.02 and +0.05. Do not describe them as predictors of agent cost.
-They name a refactoring; whether it lowers cost is unmeasured here. The README
+They name a refactoring; whether it lowers cost is unmeasured here.
+That is why only file size (and import cycles) gate by default
+(`config.Default`, `output.GatingRegressions`); keep it that way unless a
+rerun shows another metric predicting with size held fixed. The README
 table is the current record; rerun before changing it.
 
 To reproduce (needs `pip install pyarrow`, or `datasets` without `--parquet`): `ADIT_VALIDATE_DIR=<dir> python3 cmd/swe-bench-validate/main.py --limit=100000 --parquet=<downloaded trajectories.parquet> && ADIT_VALIDATE_DIR=<dir> python3 cmd/swe-bench-validate/test_all_metrics.py --repos=50`

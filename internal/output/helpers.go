@@ -52,11 +52,55 @@ func SortFiles(files []score.FileScore, sortBy string) {
 	}
 }
 
-// HasIssues returns true if the repo score has any findings.
-func HasIssues(result *score.RepoScore) bool {
-	return len(result.Summary.Relocatable) > 0 ||
-		len(result.Summary.AmbiguousNames) > 0 ||
-		len(result.Summary.Cycles) > 0
+// HasIssues reports whether the result violates any enforced threshold.
+func HasIssues(result *score.RepoScore, cfg config.Config) bool {
+	return len(CheckThresholds(result, cfg)) > 0
+}
+
+// GatingRegressions returns the regressions that should fail a --diff run.
+// Growth in lines gates only when the file drops a size grade or crosses
+// max_file_lines; smaller growth is advisory. Any other metric gates only
+// when its threshold is set for this path; otherwise it is advisory.
+func GatingRegressions(path string, regs []score.Regression, cfg config.Config) []score.Regression {
+	t := cfg.ThresholdsForPath(path)
+	enabled := map[string]bool{
+		"context_reads":     t.MaxContextReads > 0,
+		"unnecessary_reads": t.MaxUnnecessaryReads > 0,
+		"grep_noise":        t.MaxAmbiguityDefs > 0,
+		"blast_radius":      t.MaxBlastRadius > 0,
+		"ffi_boundary":      t.MaxFFIBoundary > 0,
+	}
+	var out []score.Regression
+	for _, r := range regs {
+		if r.Metric == "lines" {
+			if sizeGateCrossed(r.Before, r.After, t.MaxFileLines) {
+				out = append(out, r)
+			}
+			continue
+		}
+		if enabled[r.Metric] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sizeGateCrossed reports whether growing from before to after lines drops
+// the file's size grade or takes it over maxLines (0 = no line limit).
+func sizeGateCrossed(before, after, maxLines int) bool {
+	if score.SizeGrade(after) > score.SizeGrade(before) {
+		return true
+	}
+	return maxLines > 0 && before <= maxLines && after > maxLines
+}
+
+// CountGatingRegressions totals GatingRegressions over a diff result.
+func CountGatingRegressions(result *score.DiffResult, cfg config.Config) int {
+	n := 0
+	for _, fd := range result.Files {
+		n += len(GatingRegressions(fd.Path, fd.Regressions, cfg))
+	}
+	return n
 }
 
 // CheckFileThresholds checks a single file against thresholds.
