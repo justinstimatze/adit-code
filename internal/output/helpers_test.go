@@ -98,7 +98,7 @@ func TestHasIssues(t *testing.T) {
 
 func TestGatingRegressions(t *testing.T) {
 	regs := []score.Regression{
-		{Metric: "lines", Before: 100, After: 150, Delta: 50},
+		{Metric: "lines", Before: 400, After: 600, Delta: 200}, // A -> B
 		{Metric: "grep_noise", Before: 1, After: 4, Delta: 3},
 		{Metric: "blast_radius", Before: 2, After: 5, Delta: 3},
 	}
@@ -173,5 +173,33 @@ func TestCheckThresholds_IncludesCycles(t *testing.T) {
 	}
 	if !found {
 		t.Error("expected cycle violation")
+	}
+}
+
+func TestGatingRegressions_SizeGrowth(t *testing.T) {
+	cfg := config.Default() // max_file_lines 3000
+	cases := []struct {
+		before, after int
+		gates         bool
+	}{
+		{100, 101, false},   // +1 line, still grade A
+		{1600, 2900, false}, // large growth within grade C, under the limit
+		{499, 500, true},    // A -> B
+		{2999, 3001, true},  // C -> D and over max_file_lines
+		{3500, 3600, false}, // already over the limit, same grade (the absolute check reports it)
+	}
+	for _, c := range cases {
+		regs := []score.Regression{{Metric: "lines", Before: c.before, After: c.after, Delta: c.after - c.before}}
+		got := len(GatingRegressions("a.py", regs, cfg)) == 1
+		if got != c.gates {
+			t.Errorf("lines %d->%d: gates=%v, want %v", c.before, c.after, got, c.gates)
+		}
+	}
+
+	// A per-path limit inside a grade still gates when crossed.
+	cfg.PerPath = map[string]config.ThresholdConfig{"small_*.py": {MaxFileLines: 800}}
+	regs := []score.Regression{{Metric: "lines", Before: 700, After: 900, Delta: 200}}
+	if len(GatingRegressions("small_x.py", regs, cfg)) != 1 {
+		t.Error("crossing a per-path max_file_lines should gate")
 	}
 }

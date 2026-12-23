@@ -14,6 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
   when its threshold is set in `adit.toml`. To keep the old behavior, set
   `max_context_reads = 10`, `max_unnecessary_reads = 3`,
   `max_ambiguity_defs = 3` and `max_blast_radius = 20`.
+- `--diff` no longer fails because a file gained lines. Growth gates only when
+  the file drops a size grade (A <500, B <1500, C <3000, D <5000, F) or
+  crosses `max_file_lines`; smaller growth is advisory.
 - `--diff` marks regressions in metrics that do not gate as advisory (pretty
   output) or SARIF level `note`.
 - `score --silent` exits 1 on the same violations as `enforce`, rather than

@@ -122,7 +122,8 @@ runtime dependencies.
 Designed for codebases where AI agents do most or all of the editing.
 Some metrics overlap with traditional linters. What adit adds is one tool
 across four languages, a size gate grounded in agent data, the `--diff` CI
-gate that fails a change which makes a file bigger, and the co-location and
+gate that fails a change which pushes a file into a worse size grade or past
+the line limit, and the co-location and
 grep noise checks that linters lack.
 
 ## Quick Start
@@ -130,7 +131,7 @@ grep noise checks that linters lack.
 ```bash
 adit score .                          # JSON (default — for CI and AI tools)
 adit score --pretty .                 # Human-readable table
-adit score --diff HEAD~1 --pretty .   # What changed; size growth gates, the rest is advisory
+adit score --diff HEAD~1 --pretty .   # What changed; a size-grade drop gates, the rest is advisory
 adit enforce .                        # CI gate — exit 1 if thresholds exceeded
 adit enforce --diff HEAD~1 .          # Only enforce on changed files
 adit mcp                              # MCP server for Claude Code / Codex
@@ -264,7 +265,7 @@ repos:
 adit score [PATHS...]                  # JSON (default)
 adit score --pretty [PATHS...]         # Human table
 adit score --sarif [PATHS...]          # SARIF v2.1.0 (report only, exit 0)
-adit score --diff REF [PATHS...]       # Compare against git ref (size growth gates --silent)
+adit score --diff REF [PATHS...]       # Compare against git ref (a size-grade drop fails --silent)
 adit score --min-grade C .             # Only files at grade C or worse
 adit score --sort blast .              # Sort: blast|reads|noise|size|name
 adit score --exclude "*.gen.go" .      # Exclude files by glob pattern
