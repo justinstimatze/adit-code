@@ -60,8 +60,9 @@ func TestSortFiles(t *testing.T) {
 }
 
 func TestHasIssues(t *testing.T) {
+	cfg := config.Default()
 	clean := &score.RepoScore{Summary: score.RepoSummary{}}
-	if HasIssues(clean) {
+	if HasIssues(clean, cfg) {
 		t.Error("expected no issues for clean repo")
 	}
 
@@ -70,17 +71,56 @@ func TestHasIssues(t *testing.T) {
 			Cycles: []score.ImportCycle{{Files: []string{"a", "b"}, Length: 2}},
 		},
 	}
-	if !HasIssues(withCycles) {
+	if !HasIssues(withCycles, cfg) {
 		t.Error("expected issues when cycles present")
 	}
 
+	// Ambiguous names are reported but do not gate by default.
 	withAmbig := &score.RepoScore{
+		Files: []score.FileScore{{Path: "a.py", Lines: 100, Ambiguity: score.AmbiguityResult{GrepNoise: 9}}},
 		Summary: score.RepoSummary{
 			AmbiguousNames: []score.AmbiguousName{{Name: "foo", Count: 3}},
 		},
 	}
-	if !HasIssues(withAmbig) {
-		t.Error("expected issues when ambiguous names present")
+	if HasIssues(withAmbig, cfg) {
+		t.Error("expected ambiguous names alone not to gate with default thresholds")
+	}
+	cfg.Thresholds.MaxAmbiguityDefs = 3
+	if !HasIssues(withAmbig, cfg) {
+		t.Error("expected grep noise to gate once its threshold is set")
+	}
+
+	big := &score.RepoScore{Files: []score.FileScore{{Path: "big.py", Lines: 4000}}}
+	if !HasIssues(big, config.Default()) {
+		t.Error("expected a file over the size threshold to gate")
+	}
+}
+
+func TestGatingRegressions(t *testing.T) {
+	regs := []score.Regression{
+		{Metric: "lines", Before: 100, After: 150, Delta: 50},
+		{Metric: "grep_noise", Before: 1, After: 4, Delta: 3},
+		{Metric: "blast_radius", Before: 2, After: 5, Delta: 3},
+	}
+	cfg := config.Default()
+	got := GatingRegressions("a.py", regs, cfg)
+	if len(got) != 1 || got[0].Metric != "lines" {
+		t.Errorf("default config: expected only lines to gate, got %v", got)
+	}
+
+	cfg.Thresholds.MaxBlastRadius = 20
+	got = GatingRegressions("a.py", regs, cfg)
+	if len(got) != 2 || got[1].Metric != "blast_radius" {
+		t.Errorf("with max_blast_radius set: expected lines and blast_radius, got %v", got)
+	}
+
+	cfg = config.Default()
+	cfg.PerPath = map[string]config.ThresholdConfig{"core_*.py": {MaxAmbiguityDefs: 2}}
+	if got := GatingRegressions("core_x.py", regs, cfg); len(got) != 2 {
+		t.Errorf("per-path grep noise threshold: expected 2 gating, got %v", got)
+	}
+	if got := GatingRegressions("other.py", regs, cfg); len(got) != 1 {
+		t.Errorf("per-path threshold should not apply elsewhere, got %v", got)
 	}
 }
 

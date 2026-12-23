@@ -120,7 +120,7 @@ func PrintPrettyColor(result *score.RepoScore, version string, quiet, color bool
 }
 
 // PrintDiffPretty prints a human-readable diff report.
-func PrintDiffPretty(result *score.DiffResult, version string) {
+func PrintDiffPretty(result *score.DiffResult, version string, cfg config.Config) {
 	fmt.Printf("\nadit v%s — diff vs %s\n\n", version, result.Ref)
 
 	fmt.Printf("  %-25s %12s %10s %8s %8s %5s\n",
@@ -159,16 +159,26 @@ func PrintDiffPretty(result *score.DiffResult, version string) {
 			a.SizeGrade)
 	}
 
+	gating := CountGatingRegressions(result, cfg)
 	if result.Regressions > 0 {
 		fmt.Printf("\n  Regressions:\n")
 		for _, fd := range result.Files {
+			gates := map[string]bool{}
+			for _, r := range GatingRegressions(fd.Path, fd.Regressions, cfg) {
+				gates[r.Metric] = true
+			}
 			for _, r := range fd.Regressions {
-				fmt.Printf("    %s: %s %d→%d (+%d)\n", fd.Path, r.Metric, r.Before, r.After, r.Delta)
+				note := ""
+				if !gates[r.Metric] {
+					note = " (advisory)"
+				}
+				fmt.Printf("    %s: %s %d→%d (+%d)%s\n", fd.Path, r.Metric, r.Before, r.After, r.Delta, note)
 			}
 		}
 	}
 
-	fmt.Printf("\n  %d files changed, %d regressions\n\n", result.FilesChanged, result.Regressions)
+	fmt.Printf("\n  %d files changed, %d regressions (%d advisory)\n\n",
+		result.FilesChanged, gating, result.Regressions-gating)
 }
 
 func diffCol(before, after, width int) string {

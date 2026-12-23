@@ -11,6 +11,11 @@ func TestDefault(t *testing.T) {
 	if cfg.Thresholds.MaxFileLines != 3000 {
 		t.Errorf("expected MaxFileLines=3000, got %d", cfg.Thresholds.MaxFileLines)
 	}
+	th := cfg.Thresholds
+	if th.MaxContextReads != 0 || th.MaxUnnecessaryReads != 0 || th.MaxAmbiguityDefs != 0 ||
+		th.MaxBlastRadius != 0 || th.MaxNestingDepth != 0 || th.MaxParams != 0 || th.MaxFFIBoundary != 0 {
+		t.Errorf("expected only file size enforced by default, got %+v", th)
+	}
 	if cfg.Thresholds.MaxCycleLength != 0 {
 		t.Errorf("expected MaxCycleLength=0, got %d", cfg.Thresholds.MaxCycleLength)
 	}
@@ -125,9 +130,10 @@ func TestThresholdsForPath_MatchesPattern(t *testing.T) {
 	if th.MaxContextReads != 50 {
 		t.Errorf("expected overridden MaxContextReads=50, got %d", th.MaxContextReads)
 	}
-	// Non-overridden fields should keep base values
-	if th.MaxBlastRadius != 20 {
-		t.Errorf("expected base MaxBlastRadius=20, got %d", th.MaxBlastRadius)
+	// Non-overridden fields should keep base values (structural metrics are
+	// not enforced by default)
+	if th.MaxBlastRadius != 0 {
+		t.Errorf("expected base MaxBlastRadius=0, got %d", th.MaxBlastRadius)
 	}
 }
 

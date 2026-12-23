@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** only file size gates by default. `adit enforce`,
+  `enforce --diff` and `score --silent` / `score --diff --silent` now fail on
+  file size and import cycles only. Context reads, unnecessary reads, grep
+  noise, blast radius and FFI boundary are still reported; each gates only
+  when its threshold is set in `adit.toml`. To keep the old behavior, set
+  `max_context_reads = 10`, `max_unnecessary_reads = 3`,
+  `max_ambiguity_defs = 3` and `max_blast_radius = 20`.
+- `--diff` marks regressions in metrics that do not gate as advisory (pretty
+  output) or SARIF level `note`.
+- `score --silent` exits 1 on the same violations as `enforce`, rather than
+  on any ambiguous name or relocatable import.
+- README leads with file size as the measured signal.
 - README: the validation section reports each metric with file size held
   fixed. Rerun on 2,844 files across 50 repos: file size predicts agent tool
   calls (median per-repo Spearman +0.501); the structural metrics fall to

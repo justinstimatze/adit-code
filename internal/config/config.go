@@ -51,13 +51,14 @@ type pyprojectFile struct {
 // Default returns a Config with sensible defaults.
 func Default() Config {
 	return Config{
+		// Only file size gates by default: it is the one metric that predicts
+		// agent tool calls with the others held fixed (see CLAUDE.md, Metric
+		// Design Notes). The structural metrics are still reported; set their
+		// thresholds in adit.toml to make enforce and --diff fail on them.
+		// Import cycles stay gated (MaxCycleLength 0 = none allowed).
 		Thresholds: ThresholdConfig{
-			MaxFileLines:        3000,
-			MaxContextReads:     10,
-			MaxUnnecessaryReads: 3,
-			MaxAmbiguityDefs:    3,
-			MaxBlastRadius:      20,
-			MaxCycleLength:      0,
+			MaxFileLines:   3000,
+			MaxCycleLength: 0,
 		},
 		Scan: ScanConfig{
 			Exclude: []string{

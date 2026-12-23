@@ -142,7 +142,7 @@ func runScore(c *cli.Context) error {
 	paths := getPaths(c)
 
 	if ref := c.String("diff"); ref != "" {
-		return runScoreDiff(c, pipeline, paths, ref)
+		return runScoreDiff(c, pipeline, cfg, paths, ref)
 	}
 
 	result, err := pipeline.ScoreRepo(paths)
@@ -156,7 +156,7 @@ func runScore(c *cli.Context) error {
 	output.SortFiles(result.Files, c.String("sort"))
 
 	if c.Bool("silent") {
-		if output.HasIssues(result) {
+		if output.HasIssues(result, cfg) {
 			return cli.Exit("", 1)
 		}
 		return nil
@@ -178,21 +178,21 @@ func runScore(c *cli.Context) error {
 	return nil
 }
 
-func runScoreDiff(c *cli.Context, pipeline *score.Pipeline, paths []string, ref string) error {
+func runScoreDiff(c *cli.Context, pipeline *score.Pipeline, cfg config.Config, paths []string, ref string) error {
 	result, err := pipeline.ScoreRepoDiff(paths, ref)
 	if err != nil {
 		return fmt.Errorf("diff failed: %w", err)
 	}
 
 	if c.Bool("silent") {
-		if result.Regressions > 0 {
+		if output.CountGatingRegressions(result, cfg) > 0 {
 			return cli.Exit("", 1)
 		}
 		return nil
 	}
 
 	if c.Bool("pretty") {
-		output.PrintDiffPretty(result, version)
+		output.PrintDiffPretty(result, version, cfg)
 	} else {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -252,7 +252,7 @@ func runEnforceDiff(c *cli.Context, pipeline *score.Pipeline, cfg config.Config,
 
 	var violations []string
 	for _, fd := range diffResult.Files {
-		for _, r := range fd.Regressions {
+		for _, r := range output.GatingRegressions(fd.Path, fd.Regressions, cfg) {
 			violations = append(violations, fmt.Sprintf("%s: %s %d→%d (+%d)", fd.Path, r.Metric, r.Before, r.After, r.Delta))
 		}
 		if fd.After != nil {

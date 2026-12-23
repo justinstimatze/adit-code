@@ -1,17 +1,19 @@
 # adit-code
 
-Structural analysis for AI-edited codebases. Finds the files that cost your
-agent the most tool calls and names a refactoring for each.
+File size predicts how many tool calls an AI agent spends on a file. adit
+grades every file by size, fails CI when a change makes a file too big, and
+points at what to restructure inside the big ones.
 
 [![CI](https://github.com/justinstimatze/adit-code/actions/workflows/ci.yml/badge.svg)](https://github.com/justinstimatze/adit-code/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/justinstimatze/adit-code?v=1)](https://goreportcard.com/report/github.com/justinstimatze/adit-code)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-AI coding agents read files, grep for definitions, and trace imports. When a
-file has 51 parameters on one function, 8 ambiguous names polluting every grep,
-and single-consumer imports scattered across the repo, the agent burns context
-re-reading and re-searching. adit finds these structural hot spots and maps
-each one to a specific refactoring action.
+Across 2,844 files in 50 repos of agent trajectories, file length tracked
+how often agents read and edited a file (median per-repo Spearman +0.50,
+positive in 49 of 50 repos). Nesting, parameter counts, grep noise, blast
+radius and co-location did not, once size was held fixed. So adit gates on
+size by default. It still reports the structural metrics, because they say
+*where* to cut a big file, but they gate only if you turn them on.
 
 > *An **adit** is a horizontal tunnel driven into a hillside to provide access
 > to a mine. adit-code tunnels into your codebase to find the structural hot
@@ -42,17 +44,19 @@ adit v0.1.0
   Import cycles: none
 ```
 
-Every finding maps to a refactoring the agent (or you) can execute:
+Each finding suggests a refactoring. Only the size grade is a measured
+predictor of agent cost; the rest are suggestions with no measured effect
+(see below):
 
 | Metric | What to do |
 |--------|------------|
-| **Lines** (Grade D/F) | Split this file — agent can't hold it in context |
-| **Max Nesting** (>6) | Extract nested logic — agent loses track of control flow |
-| **Max Params** (>10) | Use a config object — agent will misorder arguments |
-| **Grep Noise** | Rename `_validate` — agent gets 5 false positives per search |
-| **Unnecessary Reads** | Move `X` to its only consumer — saves a `Read` tool call |
-| **Import Cycles** | Break the A→B→A cycle — agent loops reading both files |
-| **Blast Radius** | 30 files import this — agent must verify callers after edits |
+| **Lines** (Grade D/F) | Split this file — the measured signal, gated by default |
+| **Max Nesting** (>6) | Extract nested logic |
+| **Max Params** (>10) | Use a config object |
+| **Grep Noise** | Rename `_validate` — a search for it returns 5 definitions |
+| **Unnecessary Reads** | Move `X` to its only consumer |
+| **Import Cycles** | Break the A→B→A cycle (gated by default) |
+| **Blast Radius** | 30 files import this — check callers after edits |
 
 ## What the Metrics Predict
 
@@ -74,8 +78,10 @@ about half the repos.
 | Blast Radius | +0.117 | 34/50 | +0.017 | 26/50 |
 | Unnecessary Reads | +0.050 | 36/50 | -0.020 | 21/50 |
 
-So the size grade is the measured signal. The other metrics point at a
-specific change to make inside a file. This data does not show that making it
+So the size grade is the measured signal, and it is the only metric that
+gates `adit enforce` and `--diff` by default (import cycles are also
+disallowed). The other metrics point at a specific change to make inside a
+file, and you can gate on them in `adit.toml`. This data does not show that making it
 lowers agent cost; it only records which files agents touched, without
 comparing a file before and after a refactor. A controlled study that did
 compare (Trivedi & Schmitt, [arXiv 2605.20049](https://arxiv.org/abs/2605.20049),
@@ -115,16 +121,16 @@ runtime dependencies.
 
 Designed for codebases where AI agents do most or all of the editing.
 Some metrics overlap with traditional linters. What adit adds is one tool
-across four languages, the co-location and grep noise checks that linters
-lack, and the `--diff` CI gate that fails a change which makes a file's
-structure worse.
+across four languages, a size gate grounded in agent data, the `--diff` CI
+gate that fails a change which makes a file bigger, and the co-location and
+grep noise checks that linters lack.
 
 ## Quick Start
 
 ```bash
 adit score .                          # JSON (default — for CI and AI tools)
 adit score --pretty .                 # Human-readable table
-adit score --diff HEAD~1 --pretty .   # What changed and what got worse
+adit score --diff HEAD~1 --pretty .   # What changed; size growth gates, the rest is advisory
 adit enforce .                        # CI gate — exit 1 if thresholds exceeded
 adit enforce --diff HEAD~1 .          # Only enforce on changed files
 adit mcp                              # MCP server for Claude Code / Codex
@@ -132,38 +138,41 @@ adit mcp                              # MCP server for Claude Code / Codex
 
 ## What It Measures
 
-**Five metrics.** No composite score — each maps to a specific agent cost.
+**One gate, several pointers.** File size is the measured predictor of agent
+cost and gates by default. The others are reported to show what to change
+inside a large file; set a threshold in `adit.toml` to gate on one.
 
 **Unnecessary Reads** — Single-consumer imports that should be co-located.
-`TRUST_HINTS` is imported by only `handlers.py` — move it there and save
-the agent a `Read` tool call. *No existing linter checks this.*
+`TRUST_HINTS` is imported by only `handlers.py` — move it there. *No existing linter checks this.*
 
 **Grep Noise** — False positives the agent hits when searching for names in
-this file. `_validate` defined in 5 files = 4 extra grep results the agent
-must open, read, and discard. *No existing linter checks this.*
+this file. `_validate` defined in 5 files = 4 extra grep results for any
+search on it. *No existing linter checks this.*
 
-**File Size** — `Read` calls this file costs the agent. Agents read in
-chunks. Larger files require more reads and the agent loses coherence across
-distant methods. Grades A (<500 lines) through F (5000+).
+**File Size** — The metric that predicts agent tool calls. Agents read in
+chunks, so larger files take more reads. Grades A (<500 lines) through F
+(5000+). Gated at 3,000 lines by default.
 
-**Blast Radius** — Files that import from this one. High-blast files are
-central definitions the agent must re-read for context on every edit.
+**Blast Radius** — Files that import from this one. Edits to a high-blast
+file need their callers checked.
 
-**Import Cycles** — Circular dependencies that trap the agent in read loops
-(A reads B, B reads A, repeat).
+**Import Cycles** — Circular dependencies (A imports B, B imports A).
+Disallowed by default.
 
 ## Configuration
 
-Create `adit.toml` in your project root:
+Create `adit.toml` in your project root. With no config, only file size
+(3,000 lines) and import cycles gate. Add a threshold to gate on any other
+metric:
 
 ```toml
 [thresholds]
 max_file_lines = 3000
-max_context_reads = 10
-max_unnecessary_reads = 3
-max_ambiguity_defs = 3
-max_blast_radius = 20
 max_cycle_length = 0           # 0 = no cycles allowed
+# Opt-in gates (unset = reported, not enforced):
+# max_unnecessary_reads = 3
+# max_ambiguity_defs = 3
+# max_blast_radius = 20
 
 [scan]
 exclude = ["test_*.py", "*.test.ts", "**/__pycache__/**", "**/node_modules/**"]
@@ -233,7 +242,7 @@ on every PR and posts a comment like:
 > **adit structural review**
 >
 > ⚠️ **2 regression(s):**
-> - `handler.py`: max_nesting_depth 5→8 ▲ — consider extracting nested logic
+> - `handler.py`: grep_noise 2→5 ▲
 > - `utils.py`: lines 420→680 ▲ — consider splitting
 
 ### Pre-commit Hook
@@ -255,7 +264,7 @@ repos:
 adit score [PATHS...]                  # JSON (default)
 adit score --pretty [PATHS...]         # Human table
 adit score --sarif [PATHS...]          # SARIF v2.1.0 (report only, exit 0)
-adit score --diff REF [PATHS...]       # Compare against git ref
+adit score --diff REF [PATHS...]       # Compare against git ref (size growth gates --silent)
 adit score --min-grade C .             # Only files at grade C or worse
 adit score --sort blast .              # Sort: blast|reads|noise|size|name
 adit score --exclude "*.gen.go" .      # Exclude files by glob pattern

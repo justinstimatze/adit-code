@@ -271,10 +271,18 @@ func WriteDiffSARIF(w io.Writer, diffResult *score.DiffResult, cfg config.Config
 	rules = append(rules, sarifRuleRegression)
 
 	for _, fd := range diffResult.Files {
+		gates := map[string]bool{}
+		for _, r := range GatingRegressions(fd.Path, fd.Regressions, cfg) {
+			gates[r.Metric] = true
+		}
 		for _, r := range fd.Regressions {
+			level := "note"
+			if gates[r.Metric] {
+				level = "warning"
+			}
 			results = append(results, sarifResult{
 				RuleID:    "adit/regression",
-				Level:     "warning",
+				Level:     level,
 				Message:   sarifMessage{Text: fmt.Sprintf("%s %d→%d (+%d)", r.Metric, r.Before, r.After, r.Delta)},
 				Locations: []sarifLocation{makeLocation(fd.Path)},
 			})
