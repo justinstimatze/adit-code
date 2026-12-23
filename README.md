@@ -1,5 +1,33 @@
 # adit-code
 
+## Status: archived (December 2026)
+
+This repository is read-only. No further releases, fixes or issue responses.
+
+**Why.** adit set out to find the code structures that make AI coding agents
+spend more. Checked against real agent behaviour, two things held up:
+
+- File size predicts what a file costs an agent, both in SWE-rebench
+  OpenHands trajectories (2,844 files, 50 repos) and in 569 Claude Code
+  sessions (cache-aware cost, 12 of 12 projects). Nesting, parameter counts,
+  grep noise, blast radius and co-location add nothing once size is held
+  fixed.
+- File reads are about 3% of what a Claude Code agent costs in total (at most
+  about 5%), so restructuring files can only save a small part of the bill.
+
+A size limit is enough for that, and most linters already have one. The full
+write-up, with caveats, is in [docs/findings.md](docs/findings.md).
+
+**What still works.** v0.3.0 is the final release and stays installable from
+[GitHub Releases](https://github.com/justinstimatze/adit-code/releases/tag/v0.3.0)
+or with `go install github.com/justinstimatze/adit-code/cmd/adit@v0.3.0`. By
+default it fails CI only on file size and import cycles. Forks are welcome
+under the Apache 2.0 license.
+
+The rest of this README describes v0.3.0 as it shipped.
+
+---
+
 File size predicts how many tool calls an AI agent spends on a file. adit
 grades every file by size, fails CI when a change makes a file too big, and
 points at what to restructure inside the big ones.
