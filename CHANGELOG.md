@@ -6,35 +6,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Changed
-- **Breaking:** only file size gates by default. `adit enforce`,
-  `enforce --diff` and `score --silent` / `score --diff --silent` now fail on
-  file size and import cycles only. Context reads, unnecessary reads, grep
-  noise, blast radius and FFI boundary are still reported; each gates only
-  when its threshold is set in `adit.toml`. To keep the old behavior, set
+## [0.3.0] - 2026-12-22
+
+### Breaking
+- Only file size and import cycles fail `adit enforce`, `enforce --diff` and
+  `score --silent` by default. Context reads, unnecessary reads, grep noise,
+  blast radius and FFI boundary are still reported, and each fails only when
+  its threshold is set in `adit.toml`. To restore the 0.2.0 gates, set
   `max_context_reads = 10`, `max_unnecessary_reads = 3`,
   `max_ambiguity_defs = 3` and `max_blast_radius = 20`.
-- `--diff` no longer fails because a file gained lines. Growth gates only when
-  the file drops a size grade (A <500, B <1500, C <3000, D <5000, F) or
-  crosses `max_file_lines`; smaller growth is advisory.
-- `--diff` marks regressions in metrics that do not gate as advisory (pretty
-  output) or SARIF level `note`.
-- `score --silent` exits 1 on the same violations as `enforce`, rather than
-  on any ambiguous name or relocatable import.
-- README leads with file size as the measured signal.
-- README: the validation section reports each metric with file size held
-  fixed. Rerun on 2,844 files across 50 repos: file size predicts agent tool
-  calls (median per-repo Spearman +0.501); the structural metrics fall to
-  between -0.02 and +0.05 once size is held fixed. The README no longer calls
-  them predictors.
+
+### Changed
+- `--diff` fails on file growth only when a file drops a size grade (A <500,
+  B <1500, C <3000, D <5000 lines, then F) or crosses `max_file_lines`.
+  Before, any added line counted as a regression. Smaller growth, and any
+  metric without a threshold, is listed as advisory (SARIF level `note`).
+- `score --silent` exits 1 on the same violations as `enforce`. Before, any
+  ambiguous name or relocatable import made it exit 1.
+- The README reports each metric with file size held fixed and no longer
+  calls the structural metrics predictors of agent cost. On 2,844 files across
+  50 repos, file size predicts agent tool calls (median per-repo Spearman
+  +0.50); the others fall to between -0.02 and +0.05.
 - `adit_briefing` no longer asks to be called before every edit.
-- `cmd/swe-bench-validate`: `--parquet=PATH` reads a downloaded copy with only
-  the columns it needs; work files go to `$ADIT_VALIDATE_DIR` instead of
-  `/tmp`; nesting and parameter counts come from adit's own output.
 
 ### Fixed
-- `--version` reported `0.1.0` on the v0.2.0 build. The version now comes from
-  the release tag, or from the module version for `go install`.
+- `--version` reported `0.1.0` on the v0.2.0 build. It now reports the
+  release tag, or the module version for `go install`.
 - `--diff` given a file path failed with "not a git repository".
 - `--diff` run from a subdirectory reported modified files as deleted.
 

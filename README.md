@@ -24,7 +24,7 @@ size by default. It still reports the structural metrics, because they say
 ```
 $ adit score --pretty .
 
-adit v0.1.0
+adit v0.3.0
 
   File              Lines  Size   Nest  Reads  Unneeded  Noise  Blast
   ────────────────────────────────────────────────────────────────────
